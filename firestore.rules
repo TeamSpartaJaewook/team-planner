@@ -1,0 +1,95 @@
+rules_version = '2';
+// Team Planner 보안 규칙
+// - 로그인(@teamsparta.co 또는 meta/allowlist 허용 메일, 인증된 메일)한 사람: 전체 읽기 + '본인' 일정만 수정
+//     본인 = members 문서의 email 필드가 로그인 메일과 같은 팀원
+//     assignments.days(본인 담당 작업일) / members.vacationDays(본인 방학)
+//     IN·서비스 기간(projects.markers)은 관리자만
+// - 관리자(meta/admins.emails에 있는 메일): 모든 추가·삭제·수정
+// - 관리자가 한 명도 없을 때만: 로그인한 사람이 자기 메일 하나로 meta/admins를 만들 수 있음(첫 관리자)
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function allowPath() {
+      return /databases/$(database)/documents/meta/allowlist;
+    }
+
+    // 회사 메일이거나, 관리자가 허용한 외부 메일
+    function allowedEmail() {
+      return myEmail().matches('.*@teamsparta[.]co$')
+        || (exists(allowPath()) && myEmail() in get(allowPath()).data.emails);
+    }
+
+    function signedIn() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && allowedEmail();
+    }
+
+    function adminsPath() {
+      return /databases/$(database)/documents/meta/admins;
+    }
+
+    function isAdmin() {
+      return signedIn() && exists(adminsPath())
+        && myEmail() in get(adminsPath()).data.emails;
+    }
+
+    // 기존 문서에서 keys에 있는 필드만 바뀌었는지
+    function onlyChanges(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    // 팀원 문서가 로그인한 본인인지
+    function isMe(memberId) {
+      return get(/databases/$(database)/documents/members/$(memberId)).data.get('email', '') == myEmail();
+    }
+
+    // 회사 외 허용 메일: 관리자 또는 목록에 든 본인만 읽기(로그인 시 본인 허용 여부 확인용)
+    match /meta/allowlist {
+      allow read: if isAdmin() || (request.auth != null && myEmail() in resource.data.emails);
+      allow write: if isAdmin();
+    }
+
+    match /meta/admins {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.emails == [myEmail()];
+      allow update, delete: if isAdmin();
+    }
+
+    // 시트 가져오기의 지난 동기화 기준(시트 내용 스냅샷)
+    match /meta/sheetSync {
+      allow read, write: if isAdmin();
+    }
+
+    match /meta/settings {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /assignments/{id} {
+      allow read: if signedIn();
+      allow update: if signedIn() && onlyChanges(['days']) && isMe(resource.data.memberId);
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /members/{id} {
+      allow read: if signedIn();
+      allow update: if signedIn() && onlyChanges(['vacationDays']) && resource.data.get('email', '') == myEmail();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /projects/{id} {
+      allow read: if signedIn();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /tasks/{id} {
+      allow read: if signedIn();
+      allow create, update, delete: if isAdmin();
+    }
+  }
+}

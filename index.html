@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Team Planner</title>
+  <link rel="stylesheet" href="css/themes.css">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="js/theme.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="tb-row">
+      <h1>Team Planner</h1>
+      <div class="seg">
+        <button data-view="project">프로젝트별</button>
+        <button data-view="person">사람별</button>
+      </div>
+      <button id="btn-today" class="btn">오늘</button>
+      <input id="search" type="search" placeholder="프로젝트·업무 검색">
+      <label class="tgl"><input id="hide-past" type="checkbox"> 지난 일정 숨기기</label>
+      <label class="tgl" title="드래그로 등록할 때 주말·공휴일은 자동으로 빼기"><input id="skip-off" type="checkbox"> 주말·공휴일 건너뛰기</label>
+      <label class="tgl">확대 <input id="zoom" type="range" min="16" max="44" step="2"></label>
+      <span class="spacer"></span>
+      <button id="btn-undo" class="btn icon" title="되돌리기 (⌘Z)">↶</button>
+      <button id="btn-redo" class="btn icon" title="다시 실행 (⇧⌘Z)">↷</button>
+      <button id="btn-add-project" class="btn primary admin-only">＋ 프로젝트</button>
+      <button id="btn-members" class="btn admin-only" title="팀원 추가·편집·삭제·순서 변경">팀원 편집</button>
+      <details id="sheet-menu" class="menu admin-only">
+        <summary class="btn">시트 ▾</summary>
+        <div class="menu-pop">
+          <button type="button" data-sheet="import" title="구글 시트에서 바뀐 내용만 웹에 반영">가져오기</button>
+          <button type="button" data-sheet="export" title="웹 데이터를 같은 시트 파일의 별도 탭에 저장">저장</button>
+        </div>
+      </details>
+      <button id="btn-settings" class="btn admin-only">설정</button>
+      <button id="btn-admins" class="btn admin-only shared-only">관리자</button>
+      <button id="btn-data" class="btn">데이터</button>
+      <select id="theme" title="UI 컬러 테마"></select>
+      <span id="store-badge" class="badge"></span>
+      <span id="user-email" class="user"></span>
+      <button id="btn-logout" class="btn" hidden>로그아웃</button>
+    </div>
+    <div class="tb-row sub">
+      <div id="member-filter" class="filters"></div>
+      <details class="wt">
+        <summary>목표 작업시간</summary>
+        <ul id="work-types"></ul>
+      </details>
+      <span class="help">빈 칸 드래그 = 일정 등록 · 칠해진 칸 드래그 = 해제<span class="admin-only"> · 서비스 행 클릭 = IN / 드래그 = 서비스 기간</span> · 사람별 보기 첫 줄 드래그 = 방학 · Esc 취소</span>
+    </div>
+  </header>
+
+  <main id="grid-wrap" class="grid-wrap"></main>
+  <dialog id="dlg"></dialog>
+  <div id="gate" class="gate" hidden></div>
+  <div id="toast" class="toast"></div>
+
+  <!-- Firebase SDK(compat: 번들러 없이 script 태그로 사용) -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <script src="js/firebase-config.js"></script>
+  <script src="js/date-util.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/firestore-store.js"></script>
+  <script src="js/model.js"></script>
+  <script src="js/filter.js"></script>
+  <script src="js/actions.js"></script>
+  <script src="js/render-util.js"></script>
+  <script src="js/grid-render.js"></script>
+  <script src="js/grid-drag.js"></script>
+  <script src="js/dialog.js"></script>
+  <script src="js/dialogs-entity.js"></script>
+  <script src="js/dialogs-settings.js"></script>
+  <script src="js/dialogs-members.js"></script>
+  <script src="js/sheet-source.js"></script>
+  <script src="js/sheet-parse.js"></script>
+  <script src="js/sheet-merge.js"></script>
+  <script src="js/sheet-overwrite.js"></script>
+  <script src="js/sheet-sync.js"></script>
+  <script src="js/sheet-write.js"></script>
+  <script src="js/sheet-export.js"></script>
+  <script src="js/access.js"></script>
+  <script src="js/auth-gate.js"></script>
+  <script src="js/undo-keys.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/boot.js"></script>
+</body>
+</html>
