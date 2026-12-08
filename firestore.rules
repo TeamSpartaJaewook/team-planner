@@ -91,5 +91,28 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create, update, delete: if isAdmin();
     }
+
+    // TC: 로그인한 팀원 누구나 등록·처리 상태 변경 / 수정·삭제는 작성자 본인 또는 관리자
+    match /tcs/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.createdBy == myEmail()
+        && request.resource.data.status == 'open';
+      allow update: if signedIn()
+        && onlyChanges(['status', 'statusBy', 'statusAt'])
+        && request.resource.data.statusBy == myEmail()
+        && request.resource.data.status in ['open', 'done', 'later', 'pass'];
+      allow update, delete: if isAdmin() || (signedIn() && resource.data.createdBy == myEmail());
+    }
+
+    // TC 첨부 사진(1장 = 문서 1개, 상세 화면에서만 읽음)
+    match /tcImages/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.createdBy == myEmail()
+        && request.resource.data.data is string
+        && request.resource.data.data.size() < 1000000;
+      allow delete: if isAdmin() || (signedIn() && resource.data.createdBy == myEmail());
+    }
   }
 }

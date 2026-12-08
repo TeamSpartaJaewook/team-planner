@@ -4,28 +4,32 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Team Planner</title>
-  <link rel="stylesheet" href="css/themes.css?v=20261208c">
-  <link rel="stylesheet" href="css/app.css?v=20261208c">
-  <script src="js/theme.js?v=20261208c"></script>
+  <link rel="stylesheet" href="css/themes.css?v=20261208d">
+  <link rel="stylesheet" href="css/app.css?v=20261208d">
+  <script src="js/theme.js?v=20261208d"></script>
 </head>
 <body>
   <header class="topbar">
     <div class="tb-row">
       <h1>Team Planner</h1>
-      <div class="seg">
+      <div class="seg tabs">
+        <button data-tab="schedule">스케줄</button>
+        <button data-tab="tc">TC</button>
+      </div>
+      <div class="seg sched-only">
         <button data-view="project">프로젝트별</button>
         <button data-view="person">사람별</button>
         <button data-view="roadmap" title="담당자 없이 앞으로의 개발 일정만 시작일 순으로 보기">로드맵</button>
       </div>
-      <button id="btn-today" class="btn">오늘</button>
-      <input id="search" type="search" placeholder="프로젝트·업무 검색">
-      <label class="tgl"><input id="hide-past" type="checkbox"> 지난 일정 숨기기</label>
-      <label class="tgl" title="드래그로 등록할 때 주말·공휴일은 자동으로 빼기"><input id="skip-off" type="checkbox"> 주말·공휴일 건너뛰기</label>
-      <label class="tgl">확대 <input id="zoom" type="range" min="16" max="44" step="2"></label>
+      <button id="btn-today" class="btn sched-only">오늘</button>
+      <input id="search" class="sched-only" type="search" placeholder="프로젝트·업무 검색">
+      <label class="tgl sched-only"><input id="hide-past" type="checkbox"> 지난 일정 숨기기</label>
+      <label class="tgl sched-only" title="드래그로 등록할 때 주말·공휴일은 자동으로 빼기"><input id="skip-off" type="checkbox"> 주말·공휴일 건너뛰기</label>
+      <label class="tgl sched-only">확대 <input id="zoom" type="range" min="16" max="44" step="2"></label>
       <span class="spacer"></span>
-      <button id="btn-undo" class="btn icon" title="되돌리기 (⌘Z)">↶</button>
-      <button id="btn-redo" class="btn icon" title="다시 실행 (⇧⌘Z)">↷</button>
-      <button id="btn-add-project" class="btn primary admin-only">＋ 프로젝트</button>
+      <button id="btn-undo" class="btn icon sched-only" title="되돌리기 (⌘Z)">↶</button>
+      <button id="btn-redo" class="btn icon sched-only" title="다시 실행 (⇧⌘Z)">↷</button>
+      <button id="btn-add-project" class="btn primary admin-only sched-only">＋ 프로젝트</button>
       <button id="btn-members" class="btn admin-only" title="팀원 추가·편집·삭제·순서 변경">팀원 편집</button>
       <details id="sheet-menu" class="menu admin-only">
         <summary class="btn">시트 ▾</summary>
@@ -42,7 +46,7 @@
       <span id="user-email" class="user"></span>
       <button id="btn-logout" class="btn" hidden>로그아웃</button>
     </div>
-    <div class="tb-row sub">
+    <div class="tb-row sub sched-only">
       <div id="member-filter" class="filters"></div>
       <details class="wt">
         <summary>목표 작업시간</summary>
@@ -52,7 +56,8 @@
     </div>
   </header>
 
-  <main id="grid-wrap" class="grid-wrap"></main>
+  <main id="grid-wrap" class="grid-wrap sched-only"></main>
+  <main id="tc-wrap" class="tc-wrap"></main>
   <dialog id="dlg"></dialog>
   <div id="gate" class="gate" hidden></div>
   <div id="toast" class="toast"></div>
@@ -61,31 +66,33 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-  <script src="js/firebase-config.js?v=20261208c"></script>
-  <script src="js/date-util.js?v=20261208c"></script>
-  <script src="js/store.js?v=20261208c"></script>
-  <script src="js/firestore-store.js?v=20261208c"></script>
-  <script src="js/model.js?v=20261208c"></script>
-  <script src="js/filter.js?v=20261208c"></script>
-  <script src="js/actions.js?v=20261208c"></script>
-  <script src="js/render-util.js?v=20261208c"></script>
-  <script src="js/grid-render.js?v=20261208c"></script>
-  <script src="js/grid-drag.js?v=20261208c"></script>
-  <script src="js/dialog.js?v=20261208c"></script>
-  <script src="js/dialogs-entity.js?v=20261208c"></script>
-  <script src="js/dialogs-settings.js?v=20261208c"></script>
-  <script src="js/dialogs-members.js?v=20261208c"></script>
-  <script src="js/sheet-source.js?v=20261208c"></script>
-  <script src="js/sheet-parse.js?v=20261208c"></script>
-  <script src="js/sheet-merge.js?v=20261208c"></script>
-  <script src="js/sheet-overwrite.js?v=20261208c"></script>
-  <script src="js/sheet-sync.js?v=20261208c"></script>
-  <script src="js/sheet-write.js?v=20261208c"></script>
-  <script src="js/sheet-export.js?v=20261208c"></script>
-  <script src="js/access.js?v=20261208c"></script>
-  <script src="js/auth-gate.js?v=20261208c"></script>
-  <script src="js/undo-keys.js?v=20261208c"></script>
-  <script src="js/app.js?v=20261208c"></script>
-  <script src="js/boot.js?v=20261208c"></script>
+  <script src="js/firebase-config.js?v=20261208d"></script>
+  <script src="js/date-util.js?v=20261208d"></script>
+  <script src="js/store.js?v=20261208d"></script>
+  <script src="js/firestore-store.js?v=20261208d"></script>
+  <script src="js/model.js?v=20261208d"></script>
+  <script src="js/filter.js?v=20261208d"></script>
+  <script src="js/actions.js?v=20261208d"></script>
+  <script src="js/render-util.js?v=20261208d"></script>
+  <script src="js/grid-render.js?v=20261208d"></script>
+  <script src="js/grid-drag.js?v=20261208d"></script>
+  <script src="js/dialog.js?v=20261208d"></script>
+  <script src="js/dialogs-entity.js?v=20261208d"></script>
+  <script src="js/dialogs-settings.js?v=20261208d"></script>
+  <script src="js/dialogs-members.js?v=20261208d"></script>
+  <script src="js/sheet-source.js?v=20261208d"></script>
+  <script src="js/sheet-parse.js?v=20261208d"></script>
+  <script src="js/sheet-merge.js?v=20261208d"></script>
+  <script src="js/sheet-overwrite.js?v=20261208d"></script>
+  <script src="js/sheet-sync.js?v=20261208d"></script>
+  <script src="js/sheet-write.js?v=20261208d"></script>
+  <script src="js/sheet-export.js?v=20261208d"></script>
+  <script src="js/tc-store.js?v=20261208d"></script>
+  <script src="js/tc-view.js?v=20261208d"></script>
+  <script src="js/access.js?v=20261208d"></script>
+  <script src="js/auth-gate.js?v=20261208d"></script>
+  <script src="js/undo-keys.js?v=20261208d"></script>
+  <script src="js/app.js?v=20261208d"></script>
+  <script src="js/boot.js?v=20261208d"></script>
 </body>
 </html>

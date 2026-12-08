@@ -13,7 +13,7 @@
       const store = new SM.store.LocalStore(LOCAL_KEY, window.SM_SEED || SM.gate.blankSeed());
       const sync = SM.createSheetSync({ store, source: SM.sheetSource.createSheetSource(null), base: SM.createSheetBase(null), defaults });
       const exporter = SM.createSheetExport({ store, source: sync.source });
-      SM.startApp({ store, access: new SM.LocalAccess(), user: null, sync, exporter });
+      SM.startApp({ store, access: new SM.LocalAccess(), user: null, sync, exporter, tcStore: new SM.tc.LocalTcStore() });
       return;
     }
 
@@ -39,7 +39,9 @@
     await SM.gate.ensureData(store, access, window.SM_SEED, sync);
 
     const exporter = SM.createSheetExport({ store, source });
-    const app = SM.startApp({ store, access, user, sync, exporter, signOut: () => auth.signOut().then(() => location.reload()) });
+    // TC는 별도 구독: 권한 오류가 나도 일정 화면은 막지 않는다(TC 탭에만 표시)
+    const tcStore = new SM.tc.FirestoreTcStore(db, access.email);
+    const app = SM.startApp({ store, access, user, sync, exporter, tcStore, signOut: () => auth.signOut().then(() => location.reload()) });
     onError = (err) => {
       console.error('[일정툴]', err);
       app.toast(err.code === 'permission-denied' ? '권한이 없어 저장되지 않았습니다' : SM.gate.describe(err));

@@ -10,6 +10,7 @@
     document.getElementById('btn-redo').addEventListener('click', redo);
     window.addEventListener('keydown', (e) => {
       if (document.getElementById('dlg').open || e.target.matches('input, textarea, select')) return;
+      if (document.body.classList.contains('tab-tc')) return; // TC 탭에서는 일정 되돌리기 안 함(보이지 않는 변경 방지)
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) redo(); else undo();

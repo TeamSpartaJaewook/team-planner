@@ -8,7 +8,7 @@
 
   /** 화면 상태(데이터 아님): 보기 모드·필터·확대 — 브라우저별로만 저장 */
   function loadUi() {
-    const def = { view: 'project', dayWidth: 26, members: [], search: '', hidePast: false, skipOff: true };
+    const def = { tab: 'schedule', view: 'project', dayWidth: 26, members: [], search: '', hidePast: false, skipOff: true, tcStatus: 'all' };
     const raw = localStorage.getItem(UI_KEY);
     if (!raw) return def;
     try {
@@ -40,6 +40,7 @@
       actions: SM.createActions(store),
       getState: () => store.getState(),
       getIdx: () => idx,
+      myMemberId: () => myMemberId(),
       toast(msg) {
         const el = $('#toast');
         el.textContent = msg;
@@ -48,6 +49,7 @@
         toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
       },
     };
+    let tcView = null;
     const dlgE = SM.createEntityDialogs(app);
     const dlgS = SM.createSettingsDialogs(app);
 
@@ -83,6 +85,8 @@
       $('#btn-logout').hidden = !env.signOut;
       document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === ui.view));
       document.body.classList.toggle('view-roadmap', ui.view === 'roadmap');
+      document.body.classList.toggle('tab-tc', ui.tab === 'tc');
+      document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === ui.tab));
       const sel = new Set(ui.members);
       $('#member-filter').innerHTML = `<button class="fchip${sel.size === 0 ? ' active' : ''}" data-fm="">전체</button>`
         + idx.members.map((m) => `<button class="fchip${sel.has(m.id) ? ' active' : ''}" data-fm="${m.id}" style="--mc:${m.color}">${esc(m.name)}</button>`).join('');
@@ -94,6 +98,7 @@
     }
 
     function render() {
+      if (tcView) tcView.render();
       ctxCache = buildCtx();
       document.documentElement.style.setProperty('--dw', `${ui.dayWidth}px`);
       scrollEl.innerHTML = SM.renderGrid(ctxCache);
@@ -154,6 +159,14 @@
       if (!access.isAdmin()) { app.toast('관리자만 수정할 수 있습니다'); return; }
       ACTS[b.dataset.act](b);
     });
+
+    // ---- 탭: 스케줄 / TC ----
+    tcView = SM.createTcView(app, env.tcStore, ui, saveUi);
+    document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
+      const toSchedule = b.dataset.tab === 'schedule' && ui.tab !== 'schedule';
+      ui.tab = b.dataset.tab; saveUi(); render();
+      if (toSchedule) scrollToToday();
+    }));
 
     // ---- 툴바 ----
     document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
