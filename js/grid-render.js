@@ -136,78 +136,50 @@
     return html;
   }
 
-  /** 업무의 전체 일정(담당자 구분 없이 모든 배정 날짜 합집합). 날짜가 없으면 null */
-  function taskSpan(task, idx) {
-    const days = new Set();
-    (idx.assignmentsByTask.get(task.id) || []).forEach((a) => a.days.forEach((d) => days.add(d)));
-    if (!days.size) return null;
-    const sorted = [...days].sort();
-    return { start: sorted[0], end: sorted[sorted.length - 1], count: sorted.length };
-  }
-
   const shortDate = (iso) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8))}`;
 
-  /** 로드맵 업무 행의 날짜 셀: 시작~끝을 하나의 막대로(프로젝트 색) */
-  function roadmapCells(span, project, task, ctx) {
-    const n = ctx.dates.length;
-    const first = ctx.dates[0];
-    const s = SM.date.diffDays(first, span.start);
-    const e = SM.date.diffDays(first, span.end);
-    const lo = Math.max(0, s);
-    const hi = Math.min(n - 1, e);
-    const color = project.color;
-    const title = `${project.name} · ${task.name}\n${SM.date.label(span.start)} ~ ${SM.date.label(span.end)} (${span.count}일)`;
-    return ctx.dates.map((iso, i) => {
-      let cls = U.dayClass(iso, ctx);
-      if (i < lo || i > hi) return `<td class="${cls}" data-i="${i}"></td>`;
-      cls += ' on rm-bar' + U.runClass(i > lo, i < hi);
-      const lbl = i === lo
-        ? `<span class="bar-lbl" style="width:${(hi - lo + 1) * ctx.dayWidth - 4}px;color:${U.textColor(color)}">${esc(task.name)}</span>`
-        : '';
-      return `<td class="${cls}" data-i="${i}" style="background:${color}" title="${esc(title)}">${lbl}</td>`;
-    }).join('');
-  }
-
-  /** 로드맵 보기: 담당자 없이 프로젝트 → 업무 일정만, 시작일 순(읽기 전용) */
+  /**
+   * 로드맵 보기: 쇼케이스 로드맵처럼 "무엇이 언제 나오는지"만 — 프로젝트(기능)당 한 줄,
+   * 업데이트(IN)·서비스 기간 마커만 표시. 업무·담당자·개발 기간은 보여주지 않는다(읽기 전용).
+   */
   function renderRoadmapView(ctx) {
     const { idx, filter, today } = ctx;
     const items = [];
     idx.projects.forEach((p) => {
-      if (!filter.projectVisible(p)) return;
-      const tasks = (idx.tasksByProject.get(p.id) || [])
-        .map((t) => ({ t, span: taskSpan(t, idx) }))
-        .filter(({ t, span }) => span && filter.taskVisible(p, t) && !(filter.hidePast && span.end < today))
-        .sort((a, b) => a.span.start.localeCompare(b.span.start));
-      const markerStarts = p.markers.map((m) => m.start);
-      if (!tasks.length && !markerStarts.length) return;
-      const start = [...tasks.map((x) => x.span.start), ...markerStarts].sort()[0];
-      items.push({ p, tasks, start });
+      if (!p.markers.length) return; // 출시 일정(IN·서비스)이 없으면 로드맵에 올리지 않음
+      if (filter.query && !p.name.toLowerCase().includes(filter.query)
+        && !p.markers.some((m) => (m.label || '').toLowerCase().includes(filter.query))) return;
+      const starts = p.markers.map((m) => m.start).sort();
+      const end = p.markers.map((m) => m.end || m.start).sort().pop();
+      if (filter.hidePast && end < today) return;
+      const ins = p.markers.filter((m) => m.type === 'in').map((m) => m.start).sort();
+      const nextIn = ins.find((d) => d >= today) || ins[ins.length - 1] || null;
+      items.push({ p, start: starts[0], nextIn });
     });
     items.sort((a, b) => a.start.localeCompare(b.start));
 
     let html = '';
-    items.forEach(({ p, tasks }) => {
-      const total = tasks.reduce((s, x) => s + x.span.count, 0);
+    items.forEach(({ p, nextIn }) => {
       const cat = p.category ? `<span class="cat">${esc(p.category)}</span>` : '';
+      let dday = '';
+      if (nextIn) {
+        const n = SM.date.diffDays(today, nextIn);
+        dday = n > 0 ? `D-${n}` : n === 0 ? 'D-day' : '';
+      }
       html += `<tr class="row-project rm" data-row="project" data-project="${p.id}">`
         + `<td class="l l1 pname" style="background:${p.color};color:${U.textColor(p.color)}" title="${esc(p.memo || '')}"><button class="link" data-act="edit-project" data-project="${p.id}">${esc(p.name)}</button></td>`
-        + `<td class="l l2">${cat}</td><td class="l l3"></td><td class="l l4 num">${total || ''}</td>${projectCells(p, ctx)}</tr>`;
-      tasks.forEach(({ t, span }, i) => {
-        html += `<tr class="row-rm${i === 0 ? ' task-first' : ''}" data-row="roadmap">`
-          + `<td class="l l1 pband" style="--pc:${p.color}"></td>`
-          + `<td class="l l2 task"><button class="link" data-act="edit-task" data-task="${t.id}">${esc(t.name)}</button></td>`
-          + `<td class="l l3 rm-range muted">${shortDate(span.start)}~${shortDate(span.end)}</td>`
-          + `<td class="l l4 num">${span.count}</td>${roadmapCells(span, p, t, ctx)}</tr>`;
-      });
+        + `<td class="l l2">${cat}</td>`
+        + `<td class="l l3 rm-date">${nextIn ? shortDate(nextIn) : ''}</td>`
+        + `<td class="l l4 num rm-dday">${dday}</td>${projectCells(p, ctx)}</tr>`;
     });
-    if (!html) html = `<tr class="row-empty"><td class="l l1 muted" colspan="4">표시할 일정 없음</td><td colspan="${ctx.dates.length}" class="empty-cells"></td></tr>`;
+    if (!html) html = `<tr class="row-empty"><td class="l l1 muted" colspan="4">표시할 출시 일정 없음</td><td colspan="${ctx.dates.length}" class="empty-cells"></td></tr>`;
     return html;
   }
 
   const VIEWS = {
     project: { titles: ['프로젝트', '업무', '담당', '일'], render: renderProjectView },
     person: { titles: ['팀원', '프로젝트', '업무', '일'], render: renderPersonView },
-    roadmap: { titles: ['프로젝트', '업무', '기간', '일'], render: renderRoadmapView },
+    roadmap: { titles: ['프로젝트', '구분', '업데이트', 'D-'], render: renderRoadmapView },
   };
 
   /** 표 전체 HTML */

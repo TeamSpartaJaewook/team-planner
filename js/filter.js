@@ -13,9 +13,8 @@
     const textHit = (p, t) => !q || p.name.toLowerCase().includes(q) || (t && t.name.toLowerCase().includes(q));
     return {
       hidePast: !!ui.hidePast,
+      query: q,
       memberVisible: (id) => sel.size === 0 || sel.has(id),
-      /** 검색어가 프로젝트명에 걸리면 그 업무 전부, 아니면 업무명으로 판정 */
-      taskVisible: (p, t) => textHit(p, t),
       projectVisible(p) {
         const tasks = idx.tasksByProject.get(p.id) || [];
         if (q && !textHit(p) && !tasks.some((t) => textHit(p, t))) return false;

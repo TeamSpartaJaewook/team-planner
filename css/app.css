@@ -100,10 +100,10 @@ table.grid { border-collapse: separate; border-spacing: 0; table-layout: fixed; 
 /* 마커 */
 .grid td.mk-in { background: #ff0000; color: #fff; font-weight: 800; font-size: 9px; cursor: pointer; }
 .grid td.mk-live { position: relative; cursor: pointer; overflow: visible; }
-.grid td.rm-bar { position: relative; overflow: visible; }
-.grid td.rm-range { font-size: 10px; white-space: nowrap; }
-/* 로드맵 보기: 담당자 관련 UI(팀원 필터·드래그 안내) 숨김 */
-body.view-roadmap #member-filter, body.view-roadmap .tb-row.sub .help { display: none; }
+.grid td.rm-date { font-weight: 600; white-space: nowrap; }
+.grid td.rm-dday { font-size: 10px; color: var(--danger); font-weight: 600; white-space: nowrap; }
+/* 로드맵 보기: 개발·담당자 관련 UI(팀원 필터·목표 작업시간·드래그 안내) 숨김 */
+body.view-roadmap .tb-row.sub { display: none; }
 .bar-lbl { position: absolute; left: 3px; top: 50%; transform: translateY(-50%); z-index: 1; font-size: 11px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; text-align: left; pointer-events: none; }
 
 /* 링크 버튼 · 칩 */
