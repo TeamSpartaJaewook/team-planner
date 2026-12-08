@@ -59,7 +59,9 @@
       const s = store.getState();
       const today = SM.date.today();
       return { state: s, idx, today, view: ui.view, dayWidth: ui.dayWidth, skipOff: ui.skipOff, admin: access.isAdmin(), me: myMemberId(),
-        dates: SM.date.range(s.settings.rangeStart, s.settings.rangeEnd), filter: SM.makeFilter(idx, ui, today) };
+        // 로드맵 보기는 담당자 구분이 없으므로 팀원 필터를 적용하지 않는다
+        dates: SM.date.range(s.settings.rangeStart, s.settings.rangeEnd),
+        filter: SM.makeFilter(idx, ui.view === 'roadmap' ? { ...ui, members: [] } : ui, today) };
     }
 
     /** 로그인 메일과 연결된 팀원 id(없으면 null) */
@@ -80,6 +82,7 @@
       $('#user-email').classList.toggle('warn', !!access.email && !me && !access.isAdmin());
       $('#btn-logout').hidden = !env.signOut;
       document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === ui.view));
+      document.body.classList.toggle('view-roadmap', ui.view === 'roadmap');
       const sel = new Set(ui.members);
       $('#member-filter').innerHTML = `<button class="fchip${sel.size === 0 ? ' active' : ''}" data-fm="">전체</button>`
         + idx.members.map((m) => `<button class="fchip${sel.has(m.id) ? ' active' : ''}" data-fm="${m.id}" style="--mc:${m.color}">${esc(m.name)}</button>`).join('');
