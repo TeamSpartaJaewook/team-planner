@@ -141,6 +141,8 @@
       onVacation: (memberId, dates, add) => app.actions.setVacationDays(memberId, dates, add),
       onMarkerRange: (projectId, start, end) => dlgE.markerRange(projectId, start, end),
       onMarkerClick: (projectId, markerId) => dlgE.editMarker(projectId, markerId),
+      onMoveAssign: (id, from, to) => app.actions.moveAssignmentDays(id, from, to),
+      onMoveMarker: (projectId, markerId, start, end) => app.actions.updateMarker(projectId, markerId, { start, end }),
       onLocked: () => app.toast(myMemberId() ? '본인 일정만 수정할 수 있습니다' : '내 계정과 연결된 팀원이 없습니다 — 관리자에게 팀원 메일 등록을 요청하세요'),
     });
 

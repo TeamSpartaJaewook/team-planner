@@ -11,6 +11,7 @@
 html, body { margin: 0; height: 100%; }
 body { display: flex; flex-direction: column; font-size: 12px; background: var(--bg); color-scheme: var(--scheme); }
 body.dragging { cursor: crosshair; user-select: none; }
+body.dragging.moving, body.dragging.moving * { cursor: grabbing !important; }
 
 /* ---- 툴바 ---- */
 .topbar { border-bottom: 1px solid var(--line-strong); background: var(--bg-soft); padding: 6px 10px; flex: none; }
@@ -78,6 +79,8 @@ table.grid { border-collapse: separate; border-spacing: 0; table-layout: fixed; 
 /* 드래그 미리보기 */
 .grid td.d.pv-add { background: var(--pv-add) !important; box-shadow: inset 0 0 0 1px var(--accent); }
 .grid td.d.pv-del { background: var(--pv-del) !important; color: transparent; box-shadow: inset 0 0 0 1px var(--danger); }
+.grid td.d.pv-src { opacity: .35; }
+.grid tr[data-paint="assign"] td.d.on, .grid tr[data-paint="marker"] td.d[data-mk] { cursor: grab; }
 .grid tr[data-paint] td.d { cursor: cell; }
 
 /* 행 종류 */

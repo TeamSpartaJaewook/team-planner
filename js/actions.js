@@ -41,6 +41,13 @@
           a.days = toggleDays(a.days, dates, add);
         });
       },
+      /** 담당 막대 이동: from 날짜들을 빼고 to 날짜들을 넣는다(되돌리기 1회) */
+      moveAssignmentDays(assignmentId, from, to) {
+        m('일정 이동', (s) => {
+          const a = find(s.assignments, assignmentId);
+          a.days = toggleDays(toggleDays(a.days, from, false), to, true);
+        });
+      },
       setVacationDays(memberId, dates, add) {
         m(add ? '방학 등록' : '방학 해제', (s) => {
           const mem = find(s.members, memberId);
