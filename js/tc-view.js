@@ -1,4 +1,4 @@
-// TC 탭: 목록(처리 상태 필터) · 등록 팝업 · 상세 팝업(사진·처리 드롭다운)
+// TC 탭: 목록(처리 상태 필터) · 등록/수정 팝업 · 상세 팝업(사진·처리 드롭다운)
 // 팀원 누구나 등록·처리 가능(관리자 전용 아님). 사진은 목록에선 안 보이고 상세에서만 불러온다.
 (function (SM) {
   'use strict';
@@ -60,33 +60,47 @@
       wrap.innerHTML = `<div class="tc-bar"><button class="btn primary" data-tc-add>＋ TC 등록</button><div class="filters">${chips}</div></div>${body}`;
     }
 
-    // ---- 등록 팝업 ----
-    function openAdd() {
+    // ---- 등록 / 수정 팝업 (같은 폼) ----
+    /** @param {string} [editId] 있으면 그 TC 수정, 없으면 새 TC 등록 */
+    async function openForm(editId) {
       const idx = app.getIdx();
-      const me = app.myMemberId();
+      const t = editId ? store.list().find((x) => x.id === editId) : null;
+      if (editId && !t) return;
+      // 사진: 기존 것은 { id, data }, 새로 넣은 것은 { data } — 수정이면 기존 사진을 먼저 불러온다
+      let images = [];
+      if (t && t.imageCount) {
+        try {
+          images = await store.images(editId);
+        } catch (err) {
+          app.toast(`사진을 불러오지 못했습니다: ${err.message}`);
+          return;
+        }
+      }
       const members = D.memberOptions(idx);
-      const images = []; // 줄인 dataURL
+      const v = t || { authorId: app.myMemberId() || '', assigneeId: '', type: T.TYPES[0], priority: 'mid', content: '' };
+      const label = t ? '저장' : '완료';
       D.open({
-        title: 'TC 등록',
+        title: t ? `TC 수정 · ${md(t.date)}` : 'TC 등록',
         wide: true,
-        body: `<div class="row2">${D.field('작성자', D.select('author', [{ value: '', label: '— 선택 —' }, ...members], me || ''))}`
-          + `${D.field('담당자', D.select('assignee', [{ value: '', label: '— 미지정 —' }, ...members], ''))}</div>`
-          + `<div class="row2">${D.field('타입', D.select('type', T.TYPES.map((x) => ({ value: x, label: x })), T.TYPES[0]))}`
-          + `${D.field('중요도', D.select('priority', T.PRIORITIES.map((p) => ({ value: p.id, label: p.name })), 'mid'))}</div>`
-          + D.field('TC 내용', '<textarea name="content" rows="6" placeholder="재현 방법·기대 결과·실제 결과 등 (첫 줄이 목록에 표시됩니다)"></textarea>')
+        body: `<div class="row2">${D.field('작성자', D.select('author', [{ value: '', label: '— 선택 —' }, ...members], v.authorId || ''))}`
+          + `${D.field('담당자', D.select('assignee', [{ value: '', label: '— 미지정 —' }, ...members], v.assigneeId || ''))}</div>`
+          + `<div class="row2">${D.field('타입', D.select('type', T.TYPES.map((x) => ({ value: x, label: x })), v.type))}`
+          + `${D.field('중요도', D.select('priority', T.PRIORITIES.map((p) => ({ value: p.id, label: p.name })), v.priority))}</div>`
+          + D.field('TC 내용', `<textarea name="content" rows="6" placeholder="재현 방법·기대 결과·실제 결과 등 (첫 줄이 목록에 표시됩니다)">${esc(v.content)}</textarea>`)
           + `<div class="field"><span>사진 첨부 (최대 ${T.MAX_IMAGES}장 · 캡처 후 ⌘V 붙여넣기 가능)</span>`
           + '<input type="file" name="files" accept="image/*" multiple><div class="tc-thumbs"></div></div>',
         onMount(root) {
           const thumbs = root.querySelector('.tc-thumbs');
           const draw = () => {
-            thumbs.innerHTML = images.map((src, i) => `<span class="tc-thumb"><img src="${src}" alt=""><button type="button" data-rm="${i}" title="빼기">×</button></span>`).join('');
+            thumbs.innerHTML = images.map((img, i) => `<span class="tc-thumb"><img src="${img.data}" alt=""><button type="button" data-rm="${i}" title="빼기">×</button></span>`).join('');
           };
+          draw();
           const addFiles = async (files) => {
             const imgs = [...files].filter((f) => f.type.startsWith('image/'));
             for (const f of imgs) {
               if (images.length >= T.MAX_IMAGES) { app.toast(`사진은 최대 ${T.MAX_IMAGES}장입니다`); break; }
               try {
-                images.push(await T.compressImage(f));
+                images.push({ data: await T.compressImage(f) });
               } catch (err) {
                 app.toast(err.message);
               }
@@ -111,7 +125,7 @@
         buttons: [
           { label: '취소' },
           {
-            label: '완료',
+            label,
             kind: 'primary',
             onClick(root) {
               const content = root.querySelector('[name="content"]').value.trim();
@@ -120,21 +134,23 @@
               if (!authorId) { app.toast('작성자를 선택하세요'); return false; }
               const assigneeId = D.val(root, 'assignee');
               const name = (id) => (id && idx.memberById.get(id) ? idx.memberById.get(id).name : '');
-              const tc = {
-                date: SM.date.today(), content, type: D.val(root, 'type'), priority: D.val(root, 'priority'), status: 'open',
-                authorId, authorName: name(authorId), assigneeId, assigneeName: name(assigneeId),
-              };
+              const fields = { content, type: D.val(root, 'type'), priority: D.val(root, 'priority'),
+                authorId, authorName: name(authorId), assigneeId, assigneeName: name(assigneeId) };
               const btn = root.querySelector('.btn.primary');
               btn.disabled = true;
               btn.textContent = '저장 중…';
-              store.add(tc, images.slice()).then(() => {
+              const job = t
+                ? store.update(editId, fields, images.filter((x) => x.id).map((x) => x.id), images.filter((x) => !x.id).map((x) => x.data))
+                : store.add({ ...fields, date: SM.date.today(), status: 'open' }, images.map((x) => x.data));
+              job.then(() => {
                 document.getElementById('dlg').close();
-                app.toast('TC를 등록했습니다');
+                app.toast(t ? 'TC를 수정했습니다' : 'TC를 등록했습니다');
+                if (t) openDetail(editId);
               }).catch((err) => {
-                console.error('[TC 등록]', err);
+                console.error('[TC 저장]', err);
                 btn.disabled = false;
-                btn.textContent = '완료';
-                app.toast(err.code === 'permission-denied' ? 'TC 저장 권한이 없습니다 (보안 규칙 배포 필요)'
+                btn.textContent = label;
+                app.toast(err.code === 'permission-denied' ? 'TC 저장 권한이 없습니다 (작성자·관리자만 수정 가능)'
                   : err.name === 'QuotaExceededError' ? '브라우저 저장 공간이 부족합니다 (사진을 줄이세요)' : `저장 실패: ${err.message}`);
               });
               return false; // 저장이 끝나면 닫는다
@@ -150,7 +166,8 @@
       if (!t) return;
       const st = t.status || 'open';
       const buttons = [];
-      if (store.canDelete(t, app.isAdmin())) {
+      const editable = store.canEdit(t, app.isAdmin());
+      if (editable) {
         buttons.push({ label: '삭제', kind: 'danger left', onClick: () => {
           D.confirm('TC 삭제', '이 TC와 첨부 사진을 삭제할까요? 되돌릴 수 없습니다.', '삭제', () => {
             store.remove(id).then(() => app.toast('TC를 삭제했습니다')).catch((err) => app.toast(`삭제 실패: ${err.message}`));
@@ -158,6 +175,7 @@
           return false;
         } });
       }
+      if (editable) buttons.push({ label: '수정', onClick: () => { openForm(id); return false; } });
       buttons.push({ label: '닫기' });
       D.open({
         title: `TC · ${md(t.date)}`,
@@ -182,7 +200,7 @@
           const box = root.querySelector('.tc-images');
           if (!box) return;
           store.images(id).then((list) => {
-            box.innerHTML = list.length ? list.map((src) => `<a href="#" class="tc-img" data-zoom><img src="${src}" alt="첨부 사진"></a>`).join('') : '<p class="muted">사진이 없습니다</p>';
+            box.innerHTML = list.length ? list.map((img) => `<a href="#" class="tc-img" data-zoom><img src="${img.data}" alt="첨부 사진"></a>`).join('') : '<p class="muted">사진이 없습니다</p>';
           }).catch((err) => {
             box.innerHTML = `<p class="warn">사진을 불러오지 못했습니다: ${esc(err.message)}</p>`;
           });
@@ -199,7 +217,7 @@
     }
 
     wrap.addEventListener('click', (e) => {
-      if (e.target.closest('[data-tc-add]')) { openAdd(); return; }
+      if (e.target.closest('[data-tc-add]')) { openForm(); return; }
       const f = e.target.closest('[data-tcf]');
       if (f) { ui.tcStatus = f.dataset.tcf; saveUi(); render(); return; }
       const row = e.target.closest('[data-tc]');
