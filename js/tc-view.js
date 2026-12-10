@@ -47,11 +47,13 @@
             const st = t.status || 'open';
             const first = (t.content || '').split('\n')[0];
             const pic = t.imageCount ? `<span class="tc-pic" title="사진 ${t.imageCount}장">📷${t.imageCount}</span>` : '';
+            const nc = store.commentCount(t.id);
+            const cmt = nc ? `<span class="tc-cnt" title="코멘트 ${nc}개">[${nc}]</span>` : '';
             return `<tr class="tc-row st-${st}" data-tc="${t.id}">`
               + `<td class="c-date">${md(t.date)}</td>`
               + `<td class="c-type"><span class="tc-type t-${esc(t.type)}">${esc(t.type)}</span></td>`
               + `<td class="c-prio"><span class="tc-prio p-${esc(t.priority)}">${esc(prioName(t.priority))}</span></td>`
-              + `<td class="c-content">${esc(first)}${pic}</td>`
+              + `<td class="c-content">${esc(first)}${cmt}${pic}</td>`
               + `<td class="c-who">${who(t.authorId, t.authorName)}</td>`
               + `<td class="c-who">${who(t.assigneeId, t.assigneeName)}</td>`
               + `<td class="c-status"><span class="tc-st st-${st}">${esc(statusName(st))}</span></td></tr>`;
@@ -182,6 +184,76 @@
       }).finally(() => { if (btn) btn.disabled = false; });
     }
 
+    // ---- 코멘트(상세 팝업 아래, 오래된 순) ----
+    const two = (n) => String(n).padStart(2, '0');
+    function when(ms) {
+      const d = new Date(ms || 0);
+      return `${d.getMonth() + 1}/${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}`;
+    }
+
+    function mountComments(root, tcId) {
+      const box = root.querySelector('.tc-cmts');
+      const ta = root.querySelector('[name="comment"]');
+      const addBtn = root.querySelector('[data-cmt-add]');
+
+      function draw() {
+        const list = store.comments(tcId);
+        root.querySelector('.tc-cmt-n').textContent = list.length ? list.length : '';
+        if (store.commentError()) {
+          const denied = store.commentError().code === 'permission-denied';
+          box.innerHTML = `<p class="warn">${denied ? '코멘트 권한이 아직 없습니다 — 관리자가 Firestore 보안 규칙(tcComments)을 배포해야 합니다.' : esc(store.commentError().message)}</p>`;
+          return;
+        }
+        box.innerHTML = list.length ? list.map((c) => {
+          const del = store.canDeleteComment(c, app.isAdmin()) ? `<button type="button" class="tc-cmt-del" data-cmt-del="${c.id}" title="코멘트 삭제">삭제</button>` : '';
+          return `<div class="tc-cmt"><span class="tc-cmt-t">${esc(when(c.createdAt))}</span>`
+            + `<b class="tc-cmt-w">${esc(nameOf(c.memberId, c.name) || '—')}</b>`
+            + `<span class="tc-cmt-b">${esc(c.text)}</span>${del}</div>`;
+        }).join('') : '<p class="muted tc-cmt-empty">아직 코멘트가 없습니다</p>';
+      }
+
+      function submit() {
+        const text = ta.value.trim();
+        if (!text || addBtn.disabled) return;
+        const me = app.myMemberId();
+        const m = me && app.getIdx().memberById.get(me);
+        const email = app.access && app.access.email;
+        const name = m ? m.name : (email ? email.split('@')[0] : '나');
+        addBtn.disabled = true;
+        store.addComment(tcId, { memberId: me || '', name, text }).then(() => {
+          ta.value = '';
+          box.scrollTop = box.scrollHeight;
+        }).catch((err) => {
+          console.error('[TC 코멘트]', err);
+          app.toast(err.code === 'permission-denied' ? '코멘트 권한이 없습니다 (보안 규칙 배포 필요)' : `코멘트 실패: ${err.message}`);
+        }).finally(() => { addBtn.disabled = false; ta.focus(); });
+      }
+
+      addBtn.addEventListener('click', submit);
+      ta.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
+      });
+      // 삭제: 한 번 누르면 "삭제?"로 바뀌고 한 번 더 누르면 삭제
+      box.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-cmt-del]');
+        if (!b) return;
+        if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = '삭제?'; return; }
+        b.disabled = true;
+        store.removeComment(b.dataset.cmtDel).catch((err) => {
+          app.toast(err.code === 'permission-denied' ? '본인 코멘트만 지울 수 있습니다' : `삭제 실패: ${err.message}`);
+          draw();
+        });
+      });
+
+      draw();
+      // 다른 사람이 단 코멘트도 실시간 반영. 창이 닫히거나 다른 창으로 바뀌면 구독 해제
+      const dlg = document.getElementById('dlg');
+      const off = store.subscribe(() => {
+        if (!root.isConnected || !dlg.open) { off(); return; }
+        draw();
+      });
+    }
+
     // ---- 상세 팝업 ----
     function openDetail(id) {
       const t = store.list().find((x) => x.id === id);
@@ -214,8 +286,12 @@
           + `<dt>담당자</dt><dd>${who(t.assigneeId, t.assigneeName)}</dd></dl>`
           + D.field('처리', D.select('status', T.STATUSES.map((s) => ({ value: s.id, label: s.name })), st))
           + `<div class="field"><span>내용</span><div class="tc-content">${esc(t.content)}</div></div>`
-          + (t.imageCount ? `<div class="field"><span>사진 ${t.imageCount}장</span><div class="tc-images"><p class="muted">불러오는 중…</p></div></div>` : ''),
+          + (t.imageCount ? `<div class="field"><span>사진 ${t.imageCount}장</span><div class="tc-images"><p class="muted">불러오는 중…</p></div></div>` : '')
+          + '<div class="field"><span>코멘트 <b class="tc-cmt-n"></b></span><div class="tc-cmts"></div>'
+          + '<div class="tc-cmt-form"><textarea name="comment" rows="2" maxlength="2000" placeholder="코멘트 입력 — Enter 등록 · Shift+Enter 줄바꿈"></textarea>'
+          + '<button type="button" class="btn primary" data-cmt-add>등록</button></div></div>',
         onMount(root) {
+          mountComments(root, id);
           root.querySelector('[name="status"]').addEventListener('change', (e) => {
             const next = e.target.value;
             store.setStatus(id, next).then(() => app.toast(`처리: ${statusName(next)}`)).catch((err) => {

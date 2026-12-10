@@ -6,6 +6,8 @@
 //   tcs/{id}       목록용 문서(이미지 없음)
 //   tcImages/{id}  사진 1장 = 문서 1개 { tcId, data(dataURL), createdBy } — 상세를 열 때만 읽음
 //                  tcs.imageIds = 사진 문서 id 목록(없으면 예전 방식 `${tcId}_${i}`, i < imageCount)
+//   tcComments/{id} 코멘트 { tcId, memberId, name, text, createdBy, createdAt } — 전체를 구독해 TC별로 묶음
+//                  (구독 실패해도 TC 목록은 그대로, 코멘트 영역에만 오류 표시)
 (function (SM) {
   'use strict';
 
@@ -25,6 +27,8 @@
   const MAX_IMAGE_CHARS = 700000; // dataURL 길이 상한(Firestore 문서 1MiB 제한 아래로)
 
   const byNewest = (a, b) => (b.createdAt || 0) - (a.createdAt || 0);
+  const byOldest = (a, b) => (a.createdAt || 0) - (b.createdAt || 0);
+  const MAX_COMMENT = 2000;
 
   /** TC의 사진 문서 id 목록 */
   function imageIdsOf(tc) {
@@ -72,8 +76,21 @@
       this._list = [];
       this._error = null;
       this._loaded = false;
+      this._comments = new Map(); // tcId → [코멘트](오래된 순)
+      this._commentError = null;
     }
     list() { return this._list; }
+    comments(tcId) { return this._comments.get(tcId) || []; }
+    commentCount(tcId) { return this.comments(tcId).length; }
+    commentError() { return this._commentError; }
+    _setComments(all) {
+      const map = new Map();
+      [...all].sort(byOldest).forEach((c) => {
+        if (!map.has(c.tcId)) map.set(c.tcId, []);
+        map.get(c.tcId).push(c);
+      });
+      this._comments = map;
+    }
     error() { return this._error; }
     loaded() { return this._loaded; }
     subscribe(fn) { this._listeners.add(fn); return () => this._listeners.delete(fn); }
@@ -97,7 +114,27 @@
         this._loaded = true;
         this._emit();
       });
+      db.collection('tcComments').onSnapshot((snap) => {
+        this._setComments(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
+        this._commentError = null;
+        this._emit();
+      }, (err) => {
+        console.error('[TC 코멘트]', err);
+        this._commentError = err;
+        this._emit();
+      });
     }
+
+    addComment(tcId, c) {
+      const text = String(c.text || '').trim().slice(0, MAX_COMMENT);
+      if (!text) return Promise.reject(new Error('내용을 입력하세요'));
+      return this._db.collection('tcComments').add({ tcId, memberId: c.memberId || '', name: c.name || '', text, createdBy: this._email, createdAt: Date.now() });
+    }
+
+    removeComment(id) { return this._db.collection('tcComments').doc(id).delete(); }
+
+    /** 코멘트 삭제 가능: 쓴 사람 또는 관리자 */
+    canDeleteComment(c, isAdmin) { return isAdmin || c.createdBy === this._email; }
 
     /** TC 등록: 사진 문서들을 먼저 쓰고 TC 문서를 쓴다(한 배치) */
     async add(tc, images) {
@@ -140,6 +177,7 @@
       const tc = this._list.find((t) => t.id === id);
       const batch = this._db.batch();
       imageIdsOf(tc).forEach((x) => batch.delete(this._db.collection('tcImages').doc(x)));
+      this.comments(id).forEach((c) => batch.delete(this._db.collection('tcComments').doc(c.id)));
       batch.delete(this._db.collection('tcs').doc(id));
       await batch.commit();
     }
@@ -161,16 +199,35 @@
       super();
       this._key = key;
       const raw = JSON.parse(localStorage.getItem(key) || '{"tcs":[],"images":{}}');
-      this._data = { tcs: raw.tcs || [], images: raw.images || {} };
+      this._data = { tcs: raw.tcs || [], images: raw.images || {}, comments: raw.comments || [] };
       this._list = [...this._data.tcs].sort(byNewest);
+      this._setComments(this._data.comments);
       this._loaded = true;
     }
 
     _save() {
       localStorage.setItem(this._key, JSON.stringify(this._data)); // 용량 초과 시 QuotaExceededError → 호출부에서 알림
       this._list = [...this._data.tcs].sort(byNewest);
+      this._setComments(this._data.comments);
       this._emit();
     }
+
+    addComment(tcId, c) {
+      const text = String(c.text || '').trim().slice(0, MAX_COMMENT);
+      if (!text) return Promise.reject(new Error('내용을 입력하세요'));
+      const item = { id: SM.store.newId('cm'), tcId, memberId: c.memberId || '', name: c.name || '', text, createdBy: '', createdAt: Date.now() };
+      this._data.comments.push(item);
+      try { this._save(); } catch (err) { this._data.comments = this._data.comments.filter((x) => x !== item); return Promise.reject(err); }
+      return Promise.resolve(item.id);
+    }
+
+    removeComment(id) {
+      this._data.comments = this._data.comments.filter((x) => x.id !== id);
+      this._save();
+      return Promise.resolve();
+    }
+
+    canDeleteComment() { return true; }
 
     add(tc, images) {
       const id = SM.store.newId('tc');
@@ -220,6 +277,7 @@
     remove(id) {
       this._data.tcs = this._data.tcs.filter((t) => t.id !== id);
       delete this._data.images[id];
+      this._data.comments = this._data.comments.filter((x) => x.tcId !== id);
       this._save();
       return Promise.resolve();
     }

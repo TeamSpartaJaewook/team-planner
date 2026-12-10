@@ -114,5 +114,19 @@ service cloud.firestore {
         && request.resource.data.data.size() < 1000000;
       allow delete: if isAdmin() || (signedIn() && resource.data.createdBy == myEmail());
     }
+
+    // TC 코멘트(누구나 작성, 수정 없음, 삭제 = 쓴 사람·관리자·TC 작성자(TC 삭제 시 함께 정리))
+    match /tcComments/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.createdBy == myEmail()
+        && request.resource.data.tcId is string
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 2000;
+      allow delete: if isAdmin()
+        || (signedIn() && resource.data.createdBy == myEmail())
+        || (signedIn() && get(/databases/$(database)/documents/tcs/$(resource.data.tcId)).data.createdBy == myEmail());
+    }
   }
 }
