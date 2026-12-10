@@ -160,6 +160,28 @@
       });
     }
 
+    /** 등록 당시 이름 대신 현재 팀원 이름(삭제된 팀원이면 등록 당시 이름) */
+    function nameOf(memberId, fallback) {
+      const m = memberId && app.getIdx().memberById.get(memberId);
+      return m ? (m.fullName || m.name) : (fallback || '');
+    }
+
+    // ---- 복사(글 + 사진 카드) ----
+    function copyTc(t, count, imagesP, root) {
+      const btn = [...root.querySelectorAll('.btn')].find((b) => b.textContent === '복사');
+      if (btn) btn.disabled = true;
+      const info = {
+        date: SM.date.label(t.date), type: t.type, priority: prioName(t.priority), status: statusName(t.status || 'open'),
+        author: nameOf(t.authorId, t.authorName), assignee: nameOf(t.assigneeId, t.assigneeName), content: t.content,
+      };
+      SM.tcCopy.copy(info, count, imagesP).then((r) => {
+        app.toast(r.images ? `복사했습니다 — 글 + 사진 ${r.images}장(한 장으로 합침)` : r.textOnly && count ? '글만 복사했습니다 (이 브라우저는 사진 복사를 지원하지 않음)' : '복사했습니다');
+      }).catch((err) => {
+        console.error('[TC 복사]', err);
+        app.toast(`복사 실패: ${err.message}`);
+      }).finally(() => { if (btn) btn.disabled = false; });
+    }
+
     // ---- 상세 팝업 ----
     function openDetail(id) {
       const t = store.list().find((x) => x.id === id);
@@ -167,6 +189,9 @@
       const st = t.status || 'open';
       const buttons = [];
       const editable = store.canEdit(t, app.isAdmin());
+      const count = t.imageCount || (t.imageIds || []).length;
+      let imagesP = null; // 상세 표시와 복사가 같은 사진 읽기를 같이 쓴다
+      const loadImages = () => (imagesP = imagesP || store.images(id));
       if (editable) {
         buttons.push({ label: '삭제', kind: 'danger left', onClick: () => {
           D.confirm('TC 삭제', '이 TC와 첨부 사진을 삭제할까요? 되돌릴 수 없습니다.', '삭제', () => {
@@ -175,6 +200,7 @@
           return false;
         } });
       }
+      buttons.push({ label: '복사', onClick: (root) => { copyTc(t, count, loadImages(), root); return false; } });
       if (editable) buttons.push({ label: '수정', onClick: () => { openForm(id); return false; } });
       buttons.push({ label: '닫기' });
       D.open({
@@ -199,7 +225,7 @@
           });
           const box = root.querySelector('.tc-images');
           if (!box) return;
-          store.images(id).then((list) => {
+          loadImages().then((list) => {
             box.innerHTML = list.length ? list.map((img) => `<a href="#" class="tc-img" data-zoom><img src="${img.data}" alt="첨부 사진"></a>`).join('') : '<p class="muted">사진이 없습니다</p>';
           }).catch((err) => {
             box.innerHTML = `<p class="warn">사진을 불러오지 못했습니다: ${esc(err.message)}</p>`;
